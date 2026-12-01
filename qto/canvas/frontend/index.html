@@ -50,6 +50,8 @@ const tip = document.getElementById("tip");
 
 let args = null, img = null, imgKey = null, autoFit = true;  // keep fitting to the frame until the user zooms or pans
 let view = { s: 1, x: 0, y: 0 };      // screen = image * s + (x, y)
+const MIN_ZOOM = 0.02, MAX_ZOOM = 40, MAX_WHEEL_STEP = 1.25;
+const WHEEL_ZOOM_RATE = Math.log(1.2) / 100;
 let pts = [];                          // points of the measurement in progress (image px)
 let mouse = null, snapHit = null, selected = null;
 let pan = null, spaceDown = false, shiftDown = false, lastMode = null;
@@ -146,7 +148,7 @@ function zoomToBox(x0, y0, x1, y1, margin, keepAutoFit) {
   const w = Math.max(x1 - x0, 1), h = Math.max(y1 - y0, 1), m = margin || 0.04, area = freeArea();
   const s = Math.min(canvas.width / (w * (1 + 2 * m)), area.height / (h * (1 + 2 * m)));
   if (!keepAutoFit) autoFit = false;
-  view = { s: Math.max(0.02, Math.min(s, 40)), x: 0, y: 0 };
+  view = { s: Math.max(MIN_ZOOM, Math.min(s, MAX_ZOOM)), x: 0, y: 0 };
   view.x = canvas.width / 2 - ((x0 + x1) / 2) * view.s;
   view.y = area.top + area.height / 2 - ((y0 + y1) / 2) * view.s;
   draw();
@@ -211,10 +213,15 @@ function updateCursor() {
 }
 function toImage(sx, sy) { return unrotP([(sx - view.x) / view.s, (sy - view.y) / view.s]); }
 function toScreen(p) { const q = rotP(p); return [q[0] * view.s + view.x, q[1] * view.s + view.y]; }
+function wheelZoomFactor(e) {
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1;
+  const delta = e.deltaY * unit;
+  return Math.max(1 / MAX_WHEEL_STEP, Math.min(Math.exp(-delta * WHEEL_ZOOM_RATE), MAX_WHEEL_STEP));
+}
 function zoomAt(sx, sy, f) {
   autoFit = false;
   const [rx, ry] = rotP(toImage(sx, sy));
-  view.s = Math.max(0.02, Math.min(view.s * f, 40));
+  view.s = Math.max(MIN_ZOOM, Math.min(view.s * f, MAX_ZOOM));
   view.x = sx - rx * view.s;
   view.y = sy - ry * view.s;
   draw();
@@ -459,7 +466,11 @@ function finish() {
 }
 
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(e.offsetX, e.offsetY, e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (!e.deltaY) return;
+  zoomAt(e.offsetX, e.offsetY, wheelZoomFactor(e));
+}, { passive: false });
 canvas.addEventListener("mousedown", (e) => {
   canvas.focus({ preventScroll: true });
   const mode = args ? args.mode : "select";

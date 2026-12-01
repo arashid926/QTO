@@ -92,7 +92,7 @@ qto-studio/
 └── requirements.txt
 ```
 
-Run the tests with `pip install pytest` and then `pytest`.
+Run the Python tests with `pip install pytest` and then `pytest`. Run the drawing-canvas interaction tests with `node --test tests/canvas_zoom.test.cjs`.
 
 ## Roadmap ideas
 
